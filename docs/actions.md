@@ -318,20 +318,22 @@ Needs `contents: write` on the job. See [Release tooling](release-tooling.md) fo
 
 ## new-version-notice
 
-Writes a short note to the job summary (never an annotation, never a failure) when a newer release of KMM-ZONE/open-flows than the one this workflow runs is available. Run it as the last step of a workflow.
+Writes a short note to the job summary (never an annotation, never a failure) when a newer release of KMM-ZONE/open-flows than the one this workflow runs is available. If you reference the moving alias (@v1) only a new major version is reported, because patch and minor releases reach you automatically. Run it as the last step of a workflow.
 
-| Input             | Default                                  | Description                                                                                                    |
-| ----------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `level`           | `all`                                    | Which newer releases to mention: none, major-only, major-minor-only or all. An unknown value behaves like all. |
-| `current-version` | _(empty)_                                | Version this workflow runs (empty = the tag this action was called with, e.g. v1.2.3)                          |
-| `source-url`      | `https://github.com/KMM-ZONE/open-flows` | Repository whose tags are checked for newer releases                                                           |
+| Input             | Default                                  | Description                                                                                                                                                                                                   |
+| ----------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `level`           | `all`                                    | Which newer releases to mention: none, major-only, major-minor-only or all. An unknown value behaves like all.                                                                                                |
+| `reference`       | `auto`                                   | How the calling workflow references Open Flows: auto (read the caller's workflow file), alias (a major tag such as @v1) or exact (@v1.2.3 or a commit). Aliases are never told about patch or minor releases. |
+| `current-version` | _(empty)_                                | Version this workflow runs (empty = the tag this action was called with, e.g. v1.2.3)                                                                                                                         |
+| `source-url`      | `https://github.com/KMM-ZONE/open-flows` | Repository whose tags are checked for newer releases                                                                                                                                                          |
+| `token`           | `${{ github.token }}`                    | Token used to read the caller's own workflow file for reference=auto (needs contents: read)                                                                                                                   |
 
 ```yaml
 - if: always()
   uses: KMM-ZONE/open-flows/actions/new-version-notice@v1
   with:
     current-version: 1.0.0 # the release you run
-    level: major-minor-only
+    reference: alias # you use @v1: only a new major version is reported
 ```
 
-The running version normally comes from the exact tag in the `uses:` line (`@vX.Y.Z`). With the moving alias (`@v1`) or a commit SHA it is unknown, so pass `current-version` yourself, otherwise the step stays silent. The publishing workflows already handle this for you, see [Update notices](update-notices.md).
+The running version normally comes from the exact tag in the `uses:` line (`@vX.Y.Z`). With the moving alias (`@v1`) or a commit SHA it is unknown, so pass `current-version` yourself, otherwise the step stays silent. `reference` is detected from your workflow file by default (it needs `contents: read`); set it to `alias` or `exact` to skip that lookup. The publishing workflows already handle all of this for you, see [Update notices](update-notices.md).

@@ -1,7 +1,9 @@
 name: New version notice
 description: >-
   Writes a short note to the job summary (never an annotation, never a failure) when a newer release of
-  KMM-ZONE/open-flows than the one this workflow runs is available. Run it as the last step of a workflow.
+  KMM-ZONE/open-flows than the one this workflow runs is available. If you reference the moving alias (@v1)
+  only a new major version is reported, because patch and minor releases reach you automatically.
+  Run it as the last step of a workflow.
 author: KMM-ZONE
 
 inputs:
@@ -11,6 +13,12 @@ inputs:
       An unknown value behaves like all.
     required: false
     default: "all"
+  reference:
+    description: >-
+      How the calling workflow references Open Flows: auto (read the caller's workflow file), alias
+      (a major tag such as @v1) or exact (@v1.2.3 or a commit). Aliases are never told about patch or minor releases.
+    required: false
+    default: "auto"
   current-version:
     description: "Version this workflow runs (empty = the tag this action was called with, e.g. v1.2.3)"
     required: false
@@ -19,6 +27,10 @@ inputs:
     description: "Repository whose tags are checked for newer releases"
     required: false
     default: "https://github.com/KMM-ZONE/open-flows"
+  token:
+    description: "Token used to read the caller's own workflow file for reference=auto (needs contents: read)"
+    required: false
+    default: ${{ github.token }}
 
 runs:
   using: composite
@@ -27,10 +39,16 @@ runs:
       shell: bash
       env:
         LEVEL: ${{ inputs.level }}
+        REFERENCE: ${{ inputs.reference }}
         CURRENT_INPUT: ${{ inputs.current-version }}
         SOURCE_URL: ${{ inputs.source-url }}
+        TOKEN: ${{ inputs.token }}
         ACTION_REF: ${{ github.action_ref }}
         ACTION_REPO: ${{ github.action_repository }}
+        CALLER_REPO: ${{ github.repository }}
+        WORKFLOW_REF: ${{ github.workflow_ref }}
+        WORKFLOW_SHA: ${{ github.workflow_sha }}
+        API_URL: ${{ github.api_url }}
       run: |
         export LC_ALL=C
         SEMVER_RE='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$'
@@ -110,38 +128,80 @@ runs:
           fi
         done <<< "$TAGS"
 
-        ROWS=""
+        # what could be reported, before knowing how the caller references Open Flows
+        SAME_NEWER=""; KIND=""
         if [ -n "$SAME" ] && [ "$(semver_cmp "$SAME" "$CURRENT")" = "1" ]; then
           REST="${SAME#*.}"; MINOR="${REST%%.*}"
           if [ "$MINOR" != "$CUR_MINOR" ]; then KIND="minor"; else KIND="patch"; fi
-          if [ "$LEVEL" = "all" ] || { [ "$LEVEL" = "major-minor-only" ] && [ "$KIND" = "minor" ]; }; then
-            ROWS+="| Newest in your major (v${CUR_MAJOR}) | v${SAME} | ${KIND} |"$'\n'
-            SAME_ROW=1
+          if [ "$LEVEL" = "all" ] || { [ "$LEVEL" = "major-minor-only" ] && [ "$KIND" = "minor" ]; }; then SAME_NEWER="$SAME"; fi
+        fi
+        MAJOR_NEWER=""
+        if [ -n "$TOP" ] && [ "${TOP%%.*}" -gt "$CUR_MAJOR" ]; then MAJOR_NEWER="$TOP"; fi
+        if [ -z "$SAME_NEWER" ] && [ -z "$MAJOR_NEWER" ]; then exit 0; fi   # nothing to say: no further network calls
+
+        # how does the caller reference Open Flows?  alias (@v1) | exact (@v1.2.3 or a commit) | unknown
+        CALLER_MODE="unknown"; CALLER_REFS=""
+        detect_reference() {
+          local body path refs r have_alias=0 have_exact=0 re
+          case "$REFERENCE" in
+            alias|exact) CALLER_MODE="$REFERENCE"; return 0 ;;
+          esac
+          if [ -z "$TOKEN" ] || [ -z "$WORKFLOW_REF" ] || [ -z "$WORKFLOW_SHA" ]; then return 0; fi
+          path="${WORKFLOW_REF#"${CALLER_REPO}/"}"
+          path="${path%%@*}"
+          body=$(curl -fsS --max-time 15 -H "Authorization: Bearer ${TOKEN}" -H "Accept: application/vnd.github.raw+json" \
+            "${API_URL}/repos/${CALLER_REPO}/contents/${path}?ref=${WORKFLOW_SHA}" 2> /dev/null) || return 0
+          body=$(sed -E 's/^[[:space:]]*#.*$//; s/[[:space:]]+#.*$//' <<< "$body")
+          re="${ACTION_REPO:-KMM-ZONE/open-flows}"; re="${re//./[.]}"
+          refs=$(grep -oE "${re}/[.]github/workflows/[A-Za-z0-9._/-]+@[A-Za-z0-9._-]+" <<< "$body" | sed -E 's/.*@//' | sort -u || true)
+          if [ -z "$refs" ]; then
+            refs=$(grep -oE "${re}/[A-Za-z0-9._/-]+@[A-Za-z0-9._-]+" <<< "$body" | sed -E 's/.*@//' | sort -u || true)
           fi
-        fi
-        MAJOR_ROW=""
-        if [ -n "$TOP" ] && [ "${TOP%%.*}" -gt "$CUR_MAJOR" ]; then
-          ROWS+="| New major version | v${TOP} | major – may contain breaking changes |"$'\n'
-          MAJOR_ROW=1
-        fi
-        if [ -z "$ROWS" ]; then exit 0; fi
+          if [ -z "$refs" ]; then return 0; fi
+          while IFS= read -r r; do
+            if [[ "$r" =~ ^v[0-9]+$ ]]; then have_alias=1; else have_exact=1; fi
+          done <<< "$refs"
+          if [ "$have_exact" = 1 ]; then CALLER_MODE="exact"; elif [ "$have_alias" = 1 ]; then CALLER_MODE="alias"; fi
+          CALLER_REFS=$(sed -E 's/^/@/' <<< "$refs" | paste -sd, - | sed 's/,/, /g')
+        }
+        detect_reference || true
+
+        # an alias caller already follows every release of its major: patch and minor releases need no action
+        if [ "$CALLER_MODE" = "alias" ]; then SAME_NEWER=""; fi
+        if [ -z "$SAME_NEWER" ] && [ -z "$MAJOR_NEWER" ]; then exit 0; fi
 
         REPO="${ACTION_REPO:-KMM-ZONE/open-flows}"
         {
-          echo "### ℹ️ Update available: ${REPO}"
+          if [ -n "$MAJOR_NEWER" ] && [ -z "$SAME_NEWER" ]; then
+            echo "### ℹ️ New major version of ${REPO}"
+          else
+            echo "### ℹ️ Update available: ${REPO}"
+          fi
           echo ""
-          echo "This workflow runs **v${CURRENT}**."
+          if [ -n "$CALLER_REFS" ]; then
+            echo "This workflow runs **v${CURRENT}**. Your \`uses:\` line references \`${CALLER_REFS}\`."
+          else
+            echo "This workflow runs **v${CURRENT}**."
+          fi
           echo ""
           echo "| Update | Version | Kind |"
           echo "| --- | --- | --- |"
-          printf '%s' "$ROWS"
+          if [ -n "$SAME_NEWER" ]; then echo "| Newest in your major (v${CUR_MAJOR}) | v${SAME_NEWER} | ${KIND} |"; fi
+          if [ -n "$MAJOR_NEWER" ]; then echo "| New major version | v${MAJOR_NEWER} | major – may contain breaking changes |"; fi
           echo ""
-          if [ -n "${SAME_ROW:-}" ]; then
-            echo "- Use the moving alias \`@v${CUR_MAJOR}\` in your \`uses:\` line to receive every ${CUR_MAJOR}.x release automatically, or pin the exact version."
-            echo "- Release notes: https://github.com/${REPO}/releases/tag/v${SAME}"
+          if [ -n "$SAME_NEWER" ]; then
+            if [ "$CALLER_MODE" = "exact" ]; then
+              echo "- You pin an exact version. Use the moving alias \`@v${CUR_MAJOR}\` to receive every ${CUR_MAJOR}.x release automatically, or pin \`@v${SAME_NEWER}\`: https://github.com/${REPO}/releases/tag/v${SAME_NEWER}"
+            else
+              echo "- If your \`uses:\` line already ends in \`@v${CUR_MAJOR}\`, there is nothing to do: the next fresh run uses v${SAME_NEWER} (re-running failed jobs reuses the version of the first attempt). Otherwise use \`@v${CUR_MAJOR}\` to follow every ${CUR_MAJOR}.x release automatically: https://github.com/${REPO}/releases/tag/v${SAME_NEWER}"
+            fi
           fi
-          if [ -n "$MAJOR_ROW" ]; then
-            echo "- Read the release notes first, then change \`@v${CUR_MAJOR}\` to \`@v${TOP%%.*}\`: https://github.com/${REPO}/releases/tag/v${TOP}"
+          if [ -n "$MAJOR_NEWER" ]; then
+            if [ "$CALLER_MODE" = "alias" ]; then
+              echo "- Read the release notes first, then change \`@v${CUR_MAJOR}\` to \`@v${MAJOR_NEWER%%.*}\` in your \`uses:\` line (it follows every ${MAJOR_NEWER%%.*}.x release): https://github.com/${REPO}/releases/tag/v${MAJOR_NEWER}"
+            else
+              echo "- Read the release notes first, then change the version in your \`uses:\` line to \`@v${MAJOR_NEWER%%.*}\` (it follows every ${MAJOR_NEWER%%.*}.x release) or pin \`@v${MAJOR_NEWER}\`: https://github.com/${REPO}/releases/tag/v${MAJOR_NEWER}"
+            fi
           fi
           echo "- Not interested? Set \`inform_new_version\` to \`none\`, \`major-only\` or \`major-minor-only\` (default: \`all\`)."
         } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"

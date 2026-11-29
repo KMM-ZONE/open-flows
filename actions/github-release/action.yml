@@ -57,6 +57,7 @@ runs:
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.token }}
+        GH_REPO: ${{ github.repository }}
         TAG: ${{ inputs.tag }}
         VERSION_INPUT: ${{ inputs.version }}
         ASSETS: ${{ inputs.assets }}
