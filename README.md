@@ -14,7 +14,7 @@ Anyone can call them from any repository – public or private – with a few li
 
 - 📦 **Publishing workflows** – one per ecosystem (**17 ecosystems, 18 workflows**), identical inputs and outputs everywhere
 - 🧩 **Reusable actions** – the building blocks of those workflows live in [`actions/`](docs/actions.md) as small composite actions with kebab-case names. Use them on their own in any workflow
-- 🏷️ **Release tooling** – [`check-version` and `create-release`](docs/release-tooling.md), driven by a plain `VERSION` file. This repository releases itself with them
+- 🏷️ **Release tooling** – [`check-version`, `create-release`, and tag/release management](docs/release-tooling.md), driven by a plain `VERSION` file. This repository releases itself with them
 - 🔐 **Public code, private credentials** – nothing is downloaded from an external service; the only secrets involved are the ones _you_ store in _your_ repository
 - ✅ A release is a pushed tag. The publishing workflows refuse to publish when the tag and the manifest version disagree
 - 🧪 Every workflow has `dry_run`, and skips versions that are already published (re-runs are safe)

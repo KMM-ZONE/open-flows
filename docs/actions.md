@@ -14,6 +14,8 @@ The publishing workflows are assembled from small **composite actions** that liv
 | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`check-version`](#check-version)                     | Reads a plain VERSION file and compares it with the newest semver tag.                                                                                                  | internal pipeline                                                                                                                                    |
 | [`create-release`](#create-release)                   | Creates the git tag and GitHub Release for a version and keeps the major alias tag (v1) on the newest stable release of that major.                                     | internal pipeline                                                                                                                                    |
+| [`create-tag`](#create-tag)                           | Creates a lightweight git tag on a commit using the GitHub API.                                                                                                         | manage-tag-release workflow                                                                                                                          |
+| [`delete-tag`](#delete-tag)                           | Deletes a GitHub Release and its associated git tag.                                                                                                                    | manage-tag-release workflow                                                                                                                          |
 | [`github-release`](#github-release)                   | Creates a GitHub Release for an existing tag (generated notes, pre-release detection) or, when it already exists, just uploads the assets.                              | electron, go, swift, unity, unreal                                                                                                                   |
 | [`install-node-deps`](#install-node-deps)             | Installs dependencies reproducibly with npm, yarn (classic or berry) or pnpm.                                                                                           | electron, npm, react-native                                                                                                                          |
 | [`new-version-notice`](#new-version-notice)           | Writes a short note to the job summary (never an annotation, never a failure) when a newer release of KMM-ZONE/open-flows than the one this workflow runs is available. | cargo, composer, django, dotnet, electron, flutter, go, gradle, laravel, maven, npm, python, react-native, rubygems, swift, unity, unreal, wordpress |
@@ -315,6 +317,53 @@ Creates the git tag and GitHub Release for a version and keeps the major alias t
 ```
 
 Needs `contents: write` on the job. See [Release tooling](release-tooling.md) for the exact rules.
+
+## create-tag
+
+Creates a lightweight git tag pointing to a commit. Fails if the tag already exists. For a version-checked tag and GitHub Release, use [`create-release`](#create-release).
+
+| Input     | Default               | Description                                        |
+| --------- | --------------------- | -------------------------------------------------- |
+| `tag`     | **required**          | Name of the tag to create                          |
+| `sha`     | `${{ github.sha }}`   | Commit SHA to tag                                  |
+| `dry-run` | `false`               | Only print what would be created                   |
+| `token`   | `${{ github.token }}` | Token with `contents: write`                       |
+
+| Output    | Meaning                                   |
+| --------- | ----------------------------------------- |
+| `tag`     | Tag that was (or would be) created        |
+| `sha`     | Commit SHA the tag points to              |
+| `created` | `'true'` when a tag was created           |
+
+```yaml
+- uses: KMM-ZONE/open-flows/actions/create-tag@v1
+  with:
+    tag: v1.2.3
+    sha: ${{ github.sha }}
+```
+
+## delete-tag
+
+Deletes both the GitHub Release and its associated git tag. The release must exist. Use `dry-run` to preview the operation.
+
+| Input     | Default               | Description                                  |
+| --------- | --------------------- | -------------------------------------------- |
+| `tag`     | **required**          | Tag of the release and git ref to delete     |
+| `dry-run` | `false`               | Only print what would be deleted             |
+| `token`   | `${{ github.token }}` | Token with `contents: write`                 |
+
+| Output    | Meaning                                        |
+| --------- | ---------------------------------------------- |
+| `tag`     | Tag that was (or would be) deleted             |
+| `deleted` | `'true'` when the release and tag were deleted |
+
+```yaml
+- uses: KMM-ZONE/open-flows/actions/delete-tag@v1
+  with:
+    tag: v1.2.3
+```
+
+Both actions need `contents: write` on the job. The reusable [`manage-tag-release.yml`](release-tooling.md#manage-tags-and-releases) workflow can invoke them, or the existing `create-release` action, using an operation input.
 
 ## new-version-notice
 

@@ -1,0 +1,73 @@
+name: Create git tag
+description: Creates a lightweight git tag on a commit using the GitHub API.
+author: KMM-ZONE
+
+inputs:
+  tag:
+    description: "Name of the tag to create"
+    required: true
+  sha:
+    description: "Commit SHA to tag (empty = the triggering commit)"
+    required: false
+    default: ${{ github.sha }}
+  dry-run:
+    description: "Only print what would be created"
+    required: false
+    default: "false"
+  token:
+    description: "Token with contents: write"
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  tag:
+    description: "Tag that was (or would be) created"
+    value: ${{ steps.tag.outputs.tag }}
+  sha:
+    description: "Commit SHA the tag points to"
+    value: ${{ steps.tag.outputs.sha }}
+  created:
+    description: "'true' when a tag was created"
+    value: ${{ steps.tag.outputs.created }}
+
+runs:
+  using: composite
+  steps:
+    - name: Create tag
+      id: tag
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        GH_REPO: ${{ github.repository }}
+        TAG: ${{ inputs.tag }}
+        INPUT_SHA: ${{ inputs.sha }}
+        DRY_RUN: ${{ inputs.dry-run }}
+      run: |
+        if ! command -v gh > /dev/null 2>&1; then
+          echo "::error::The gh CLI is not installed on this runner (https://cli.github.com)"
+          exit 1
+        fi
+        if [ -z "$TAG" ]; then
+          echo "::error::A tag name is required"
+          exit 1
+        fi
+
+        SHA="${INPUT_SHA:-$GITHUB_SHA}"
+        if ! [[ "$SHA" =~ ^[0-9a-fA-F]{40,64}$ ]]; then
+          echo "::error::'$SHA' is not a valid commit SHA"
+          exit 1
+        fi
+        echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+        echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+
+        if [ "$DRY_RUN" = "true" ]; then
+          echo "🧪 dry run: would create tag $TAG at $SHA"
+          echo "created=false" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+
+        gh api -X POST "repos/${GH_REPO}/git/refs" \
+          -f ref="refs/tags/${TAG}" \
+          -f sha="$SHA" > /dev/null
+        echo "created=true" >> "$GITHUB_OUTPUT"
+        echo "🏷️ Created tag $TAG at $SHA"

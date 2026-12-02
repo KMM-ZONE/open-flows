@@ -40,6 +40,30 @@ It creates the tag `vX.Y.Z` on the given commit and a GitHub Release with genera
 
 The full inputs and outputs are in the [Actions reference](actions.md).
 
+## Manage tags and releases
+
+The reusable [`manage-tag-release.yml`](../.github/workflows/manage-tag-release.yml) workflow exposes three separate operations:
+
+- `create-tag` creates a lightweight tag at the requested commit without creating a release.
+- `create-release` runs the existing version-checked action, creating both the tag and GitHub Release.
+- `delete-tag` deletes an existing GitHub Release and its associated tag.
+
+Call it with `contents: write` permission. Deletion is destructive; use `dry_run: true` to preview:
+
+```yaml
+jobs:
+  manage:
+    permissions:
+      contents: write
+    uses: KMM-ZONE/open-flows/.github/workflows/manage-tag-release.yml@v1
+    with:
+      operation: delete-tag
+      tag: v1.2.3
+      dry_run: true
+```
+
+For `create-release`, pass `version` and optionally `version_file`, `tag_prefix`, `sha`, `notes`, and `update_major_tag`. `create-tag` and `delete-tag` use `tag`; `create-tag` also accepts `sha`. Outputs include the acted-on `tag` and operation-specific `url`, `created`, `released`, or `deleted` values. A custom token may be passed as the workflow's `token` secret; otherwise it uses the caller's `GITHUB_TOKEN`.
+
 ## Use them in your repository
 
 ```yaml

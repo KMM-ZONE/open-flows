@@ -66,11 +66,11 @@ if cmp -s "$WORK/VERSION" "$TMP/v.before"; then ok "VERSION untouched"; else bad
 echo "• --check detects drift (always from a stable baseline: README aliases are not checked for pre-releases)"
 stable() { fresh; bash "$U" --v="$M1.2.0" --force > /dev/null; }
 stable
-sed -i -E 's#(actions/verify-tag@v)[0-9A-Za-z.+-]+#\1999.0.0#' "$WORK/.github/workflows/publish-npm.yml"
+perl -pi -e 's#(actions/verify-tag\@v)[0-9A-Za-z.+-]+#${1}999.0.0#' "$WORK/.github/workflows/publish-npm.yml"
 t "stale workflow ref -> fail" 1 bash "$U" --check
 stable; echo "$((MAJ + 5)).0.0" > "$WORK/VERSION"
 t "VERSION bumped by hand but refs not -> fail" 1 bash "$U" --check
-stable; sed -i -E "s#(${NPM_REF})@v[0-9]+#\1@v97#" "$WORK/README.md"
+stable; NPM_REF="$NPM_REF" perl -pi -e 's#($ENV{NPM_REF})\@v[0-9]+#${1}\@v97#' "$WORK/README.md"
 t "wrong README alias -> fail" 1 bash "$U" --check
 stable; echo "not-a-version" > "$WORK/VERSION"
 t "garbage VERSION -> fail" 1 bash "$U" --check

@@ -1,0 +1,56 @@
+name: Delete tag and release
+description: Deletes a GitHub Release and its associated git tag.
+author: KMM-ZONE
+
+inputs:
+  tag:
+    description: "Tag of the release and git ref to delete"
+    required: true
+  dry-run:
+    description: "Only print what would be deleted"
+    required: false
+    default: "false"
+  token:
+    description: "Token with contents: write"
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  tag:
+    description: "Tag that was (or would be) deleted"
+    value: ${{ steps.delete.outputs.tag }}
+  deleted:
+    description: "'true' when the release and tag were deleted"
+    value: ${{ steps.delete.outputs.deleted }}
+
+runs:
+  using: composite
+  steps:
+    - name: Delete release and tag
+      id: delete
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        GH_REPO: ${{ github.repository }}
+        TAG: ${{ inputs.tag }}
+        DRY_RUN: ${{ inputs.dry-run }}
+      run: |
+        if ! command -v gh > /dev/null 2>&1; then
+          echo "::error::The gh CLI is not installed on this runner (https://cli.github.com)"
+          exit 1
+        fi
+        if [ -z "$TAG" ]; then
+          echo "::error::A tag name is required"
+          exit 1
+        fi
+
+        echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+        if [ "$DRY_RUN" = "true" ]; then
+          echo "🧪 dry run: would delete release and tag $TAG"
+          echo "deleted=false" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+
+        gh release delete "$TAG" --yes --cleanup-tag --repo "$GH_REPO"
+        echo "deleted=true" >> "$GITHUB_OUTPUT"
+        echo "🗑️ Deleted release and tag $TAG"

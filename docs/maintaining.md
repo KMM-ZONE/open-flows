@@ -8,6 +8,7 @@ VERSION                              # the version of this repository (plain tex
 actions/                             # reusable composite actions, one kebab-case folder each
 ├── check-version/            ├── read-npm-package/
 ├── create-release/           ├── read-python-dist/
+├── create-tag/               ├── delete-tag/
 ├── github-release/           ├── registry-version-exists/
 ├── install-node-deps/        ├── require-secrets/
 ├── packagist-notify/         ├── set-published/
@@ -24,6 +25,7 @@ scripts/
     ├── _publish.yml                 # everything for a push to main in ONE run: lint, check-version, verify-sync, create-release
     ├── check-version.yml            # internal: runs ./actions/check-version
     ├── create-release.yml           # internal: runs ./actions/create-release
+    ├── manage-tag-release.yml       # reusable: create tag/release or delete both
     ├── lint.yml                     # actionlint, yamllint, markdownlint, action validation, version sync, tests
     └── publish-*.yml                # the 18 publishing workflows
 .yamllint.yml  .markdownlint.jsonc  .editorconfig

@@ -42,8 +42,12 @@ CURRENT=""
 if [ "$MODE" = show ]; then echo "$CURRENT"; exit 0; fi
 
 # semver_cmp comes from the check-version action, the single source of truth for version ordering
+SEMVER_HELPER="$(mktemp)"
+trap 'rm -f "$SEMVER_HELPER"' EXIT
+sed -n '/# >>> semver_cmp/,/# <<< semver_cmp/p' "$ROOT/actions/check-version/action.yml" \
+  | sed -E 's/^[[:space:]]+//' > "$SEMVER_HELPER"
 # shellcheck disable=SC1090
-source <(sed -n '/# >>> semver_cmp/,/# <<< semver_cmp/p' "$ROOT/actions/check-version/action.yml" | sed -E 's/^[[:space:]]+//')
+source "$SEMVER_HELPER"
 
 if [ "$MODE" = set ]; then
   NEW="${NEW#v}"
