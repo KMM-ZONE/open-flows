@@ -70,7 +70,7 @@ if [ -z "$RFA" ] || [ "$RFA" != "$RFB" ]; then
   exit 1
 fi
 eval "$RFA"
-SEMVER_RE='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$'
+export SEMVER_RE='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$'
 
 TMPD=$(mktemp -d); trap 'rm -rf "$TMPD"' EXIT
 rv_check() { # label file expected
