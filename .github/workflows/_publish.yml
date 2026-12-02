@@ -3,6 +3,7 @@
 #   push to main  ->  lint (always)  +  check-version  ->  verify-sync  ->  create-release
 #
 # One push = one workflow run: lint, the version check and the release are jobs of this workflow.
+# Use local actions here; reusable wrappers reference the published tag, which does not exist until this release completes.
 #
 # The release is driven by the plain VERSION file in the repository root:
 #   * VERSION higher than the latest tag  -> verify every version reference is in sync (scripts/update-version.sh --check),
@@ -34,15 +35,35 @@ jobs:
 
   check-version:
     name: Check version
-    uses: ./.github/workflows/check-version.yml
-    with:
-      version_file: VERSION
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      tag: ${{ steps.check.outputs.tag }}
+      latest_version: ${{ steps.check.outputs.latest-version }}
+      bumped: ${{ steps.check.outputs.bumped }}
+      prerelease: ${{ steps.check.outputs.prerelease }}
+      reason: ${{ steps.check.outputs.reason }}
+    steps:
+      - name: Checkout (with all tags)
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Compare the version file with the latest tag
+        id: check
+        uses: ./actions/check-version
+        with:
+          version-file: VERSION
 
   verify-sync:
     name: Versions in sync?
     needs: check-version
     if: ${{ needs.check-version.outputs.bumped == 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
       - name: Checkout
@@ -59,20 +80,31 @@ jobs:
     needs: [check-version, verify-sync, lint]
     # releases come from main only; a manual run on another branch may only be a dry run
     if: ${{ needs.check-version.outputs.bumped == 'true' && (github.ref == 'refs/heads/main' || inputs.dry_run) }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
     permissions:
       contents: write
-    uses: ./.github/workflows/create-release.yml
-    with:
-      version: ${{ needs.check-version.outputs.version }}
-      version_file: VERSION
-      sha: ${{ github.sha }}
-      dry_run: ${{ inputs.dry_run || false }}
+    steps:
+      - name: Checkout (with all tags)
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Create tag, release and major alias
+        uses: ./actions/create-release
+        with:
+          version: ${{ needs.check-version.outputs.version }}
+          version-file: VERSION
+          sha: ${{ github.sha }}
+          dry-run: ${{ inputs.dry_run || false }}
 
   not-released:
     name: Nothing to release
     needs: check-version
     if: ${{ needs.check-version.outputs.bumped != 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 2
     steps:
       - name: Explain
