@@ -6,9 +6,9 @@ on:
   workflow_call:
     inputs:
       version_file:
-        description: "Path of the plain-text version file (content: MAJOR.MINOR.PATCH[-prerelease], no leading v)"
+        description: "Version source path, or auto to detect a supported root package manifest"
         type: string
-        default: "VERSION"
+        default: "auto"
       tag_prefix:
         description: "Prefix of release tags (v -> v1.2.3)"
         type: string
@@ -70,7 +70,7 @@ jobs:
       - name: Compare version using the published action
         id: published_check
         if: ${{ github.repository != 'KMM-ZONE/open-flows' }}
-        uses: KMM-ZONE/open-flows/actions/check-version@v1.3.1
+        uses: KMM-ZONE/open-flows/actions/check-version@v1.3.2
         with:
           version-file: ${{ inputs.version_file }}
           tag-prefix: ${{ inputs.tag_prefix }}

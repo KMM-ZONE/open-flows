@@ -9,9 +9,9 @@ inputs:
     description: "Version to release, e.g. 1.2.3 (must equal the content of the version file at the commit)"
     required: true
   version-file:
-    description: "Version file: plain text, pubspec.yaml or package.json"
+    description: "Version source path; auto detects a supported root package manifest"
     required: false
-    default: "VERSION"
+    default: "auto"
   tag-prefix:
     description: "Prefix of release tags (v -> v1.2.3)"
     required: false
@@ -119,9 +119,29 @@ runs:
         # <<< semver_cmp
 
         # >>> read_version
-        # reads the version: a plain text file, pubspec.yaml / pubspec.yml (version:) or package.json ("version")
+        # reads static version metadata from common package manifests, or plain text
         read_version() {
           case "${1##*/}" in
+            pyproject.toml|Cargo.toml)
+              python3 -c 'import sys,tomllib; d=tomllib.load(open(sys.argv[1],"rb")); v=(d.get("package",{}).get("version") if sys.argv[1].endswith("Cargo.toml") else d.get("project",{}).get("version") or d.get("tool",{}).get("poetry",{}).get("version")); print(v or "")' "$1" ;;
+            composer.json|*.uplugin)
+              python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d.get("version") or d.get("VersionName") or "")' "$1" ;;
+            *.csproj|*.props|pom.xml|*.nuspec)
+              python3 -c 'import sys,xml.etree.ElementTree as E; r=E.parse(sys.argv[1]).getroot(); vals={x.tag.rsplit("}",1)[-1]:(x.text or "").strip() for x in r.iter()}; print(vals.get("Version") or vals.get("VersionPrefix") or vals.get("version") or "")' "$1" ;;
+            gradle.properties)
+              sed -nE 's/^[[:space:]]*version[[:space:]]*=[[:space:]]*([^[:space:]#]+).*/\1/p' "$1" | head -1 ;;
+            *.gradle|*.gradle.kts)
+              sed -nE "s/^[[:space:]]*version[[:space:]]*=[[:space:]]*['\"]([^'\"]+)['\"].*/\1/p" "$1" | head -1 ;;
+            setup.cfg)
+              python3 -c 'import configparser,sys; c=configparser.ConfigParser(); c.read(sys.argv[1]); print(c.get("metadata","version",fallback=""))' "$1" ;;
+            setup.py)
+              python3 -c 'import ast,sys; t=ast.parse(open(sys.argv[1]).read()); calls=[n for n in ast.walk(t) if isinstance(n,ast.Call) and ((isinstance(n.func,ast.Name) and n.func.id=="setup") or (isinstance(n.func,ast.Attribute) and n.func.attr=="setup"))]; print(next((k.value.value for n in calls for k in n.keywords if k.arg=="version" and isinstance(k.value,ast.Constant) and isinstance(k.value.value,str)),""))' "$1" ;;
+            *.gemspec)
+              ruby -e 's=Gem::Specification.load(ARGV[0]); puts(s ? s.version : "")' "$1" ;;
+            *.podspec)
+              sed -nE "s/^[[:space:]]*[^#]*\\.version[[:space:]]*=[[:space:]]*['\"]([^'\"]+)['\"].*/\1/p" "$1" | head -1 ;;
+            *.php)
+              grep -iE '^[[:space:]*#@]*Version:' "$1" | head -1 | sed -E 's/^[[:space:]*#@]*[Vv][Ee][Rr][Ss][Ii][Oo][Nn]:[[:space:]]*//' ;;
             pubspec.yaml|pubspec.yml)
               sed -n 's/^version:[[:space:]]*//p' "$1" | head -1 | sed 's/[[:space:]]*#.*//' | tr -d "\"' \r" ;;
             package.json)
@@ -136,9 +156,32 @@ runs:
         }
         # <<< read_version
 
+        # >>> resolve_version_file
+        # Prefer a root manifest for common package ecosystems; VERSION is intentionally not auto-detected.
+        resolve_version_file() {
+          if [ "$1" != "auto" ]; then
+            printf '%s' "$1"
+            return
+          fi
+          local candidate candidate_version
+          for candidate in pubspec.yaml pubspec.yml pyproject.toml Cargo.toml composer.json pom.xml gradle.properties package.json setup.cfg setup.py *.csproj *.props *.nuspec *.gradle *.gradle.kts *.gemspec *.podspec *.uplugin *.php; do
+            if [ -f "$candidate" ]; then
+              candidate_version=$(read_version "$candidate")
+              if [[ "$candidate_version" =~ $SEMVER_RE ]]; then
+                printf '%s' "$candidate"
+                return
+              fi
+            fi
+          done
+          echo "::error::No supported root manifest with a static semantic version was found; set version-file explicitly."
+          return 1
+        }
+        # <<< resolve_version_file
+
         if [ "$(git rev-parse --is-shallow-repository 2> /dev/null)" = "true" ]; then
           git fetch --quiet --tags --unshallow || git fetch --quiet --tags
         fi
+        VERSION_FILE=$(resolve_version_file "$VERSION_FILE")
         if ! [[ "$VERSION" =~ $SEMVER_RE ]]; then
           echo "::error::'$VERSION' is not a semantic version"
           exit 1

@@ -10,9 +10,9 @@ on:
         type: string
         required: true
       version_file:
-        description: "Path of the plain-text version file"
+        description: "Version source path, or auto to detect a supported root package manifest"
         type: string
-        default: "VERSION"
+        default: "auto"
       tag_prefix:
         description: "Prefix of release tags (v -> v1.2.3)"
         type: string
@@ -83,7 +83,7 @@ jobs:
       - name: Create tag, release and alias using the published action
         id: release_published
         if: ${{ github.repository != 'KMM-ZONE/open-flows' }}
-        uses: KMM-ZONE/open-flows/actions/create-release@v1.3.1
+        uses: KMM-ZONE/open-flows/actions/create-release@v1.3.2
         with:
           version: ${{ inputs.version }}
           version-file: ${{ inputs.version_file }}

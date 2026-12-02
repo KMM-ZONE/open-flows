@@ -2,25 +2,35 @@
 
 [← README](../README.md) · [Documentation index](README.md)
 
-Two actions for **any repository that keeps its version in a plain `VERSION` file**. This repository uses them to release itself (see [Releasing this repository](releasing.md#releasing-this-repository)).
+Use these actions in repositories that keep their version in a plain `VERSION` file or one of the supported package manifests. This repository uses them to release itself (see [Releasing this repository](releasing.md#releasing-this-repository)).
 
 The `VERSION` file contains just the number – `1.2.3`, or `1.3.0-rc.1` for a pre-release – with no leading `v`.
 
 ## Version files
 
-`version-file` (default `VERSION`) can be
+`version-file` defaults to `auto`, which selects the first supported root manifest with a valid static semantic version. It checks Flutter, Python, Rust, Composer, Maven, Gradle, Node, then the remaining supported formats. `VERSION` is not auto-detected; pass an explicit path when needed.
 
-| File                                | Where the version is read from                                                                |
-| ----------------------------------- | --------------------------------------------------------------------------------------------- |
-| a plain text file such as `VERSION` | the whole content (`1.2.3`, no leading `v`)                                                   |
-| `pubspec.yaml` / `pubspec.yml`      | the top-level `version:` line (a `+build` suffix is allowed, comments and quotes are ignored) |
-| `package.json`                      | the `"version"` field                                                                         |
+- Plain text file such as `VERSION`: entire content; specify the path explicitly.
+- `pubspec.yaml` / `pubspec.yml`: top-level `version:` field.
+- `pyproject.toml`: static `[project].version` or `[tool.poetry].version`.
+- `Cargo.toml`: static `[package].version`.
+- `composer.json` / `package.json`: top-level `version` field.
+- `pom.xml`: XML `version` element.
+- `gradle.properties`: static `version=` property.
+- `*.csproj`, `*.props`, `*.nuspec`: XML `Version` or `VersionPrefix` element.
+- `*.gradle`, `*.gradle.kts`: static `version = "..."` assignment.
+- `setup.cfg`: `[metadata] version`.
+- `setup.py`: literal `version=` in the `setup()` call.
+- `*.gemspec`: version from the loaded Ruby gem specification.
+- `*.podspec`: static `s.version = "..."` assignment.
+- `*.uplugin`: JSON `VersionName` field.
+- WordPress `*.php` plugin file: plugin header `Version:` field.
 
-So Flutter, Dart and Node.js packages can release straight from their manifest, without a second version file. A path such as `packages/ui/package.json` works too. `create-release` accepts the same files and an optional `title` for the release.
+Paths such as `packages/ui/package.json` work when supplied explicitly. Dynamic versions or ecosystems without a version field in their manifest (such as Go modules and Swift Package Manager) cannot be auto-detected by `check-version`; use their tag-driven publishing workflows instead. `create-release` accepts the same files and an optional `title` for the release.
 
 ## What check-version decides
 
-It compares `VERSION` with the highest existing semver tag using full [SemVer 2.0.0](https://semver.org) precedence (`1.10.0 > 1.9.0`, `1.0.0-rc.2 > 1.0.0-rc.1`, `1.0.0 > 1.0.0-rc.2`; build metadata is ignored). Tags that are not semver (aliases such as `v1`, or `nightly`) are ignored.
+It compares the selected version source with the highest existing semver tag using full [SemVer 2.0.0](https://semver.org) precedence (`1.10.0 > 1.9.0`, `1.0.0-rc.2 > 1.0.0-rc.1`, `1.0.0 > 1.0.0-rc.2`; build metadata is ignored). Tags that are not semver (aliases such as `v1`, or `nightly`) are ignored.
 
 | `bumped` | `reason`        | Meaning                                                |
 | -------- | --------------- | ------------------------------------------------------ |

@@ -12,7 +12,7 @@ The publishing workflows are assembled from small **composite actions** that liv
 
 | Action                                                | What it does                                                                                                                                                            | Used by                                                                                                                                              |
 | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`check-version`](#check-version)                     | Reads a plain VERSION file and compares it with the newest semver tag.                                                                                                  | internal and reusable workflows                                                                                                                      |
+| [`check-version`](#check-version)                     | Detects a supported package manifest and compares its version with the newest semver tag.                                                                               | internal and reusable workflows                                                                                                                      |
 | [`create-release`](#create-release)                   | Creates the git tag and GitHub Release for a version and keeps the major alias tag (v1) on the newest stable release of that major.                                     | internal and reusable workflows                                                                                                                      |
 | [`create-tag`](#create-tag)                           | Creates a lightweight git tag on a commit using the GitHub API.                                                                                                         | manage-tag workflow                                                                                                                                  |
 | [`delete-tag`](#delete-tag)                           | Deletes a GitHub Release and its associated git tag.                                                                                                                    | manage-tag workflow                                                                                                                                  |
@@ -260,13 +260,11 @@ Needs `contents: write` on the job. It is safe to call from several jobs at once
 
 ## check-version
 
-Reads a plain VERSION file and compares it with the newest semver tag. bumped=true means the version is higher than every tag (safe to release).
+Reads a plain version file or supported package manifest and compares it with the newest semver tag. `bumped=true` means the version is higher than every tag (safe to release).
 
-| Input          | Default   | Description                                                                                           |
-| -------------- | --------- | ----------------------------------------------------------------------------------------------------- |
-| `version-file` | `VERSION` | Version file: plain text (MAJOR.MINOR.PATCH[-prerelease], no leading v), pubspec.yaml or package.json |
-| `tag-prefix`   | `v`       | Prefix of release tags (v -> v1.2.3)                                                                  |
-| `require-bump` | `false`   | Fail when the version is not bumped (use as a pull-request gate)                                      |
+- `version-file` (`auto` by default): auto-detect a supported root manifest, or provide an explicit version source path (see [release tooling](release-tooling.md#version-files)).
+- `tag-prefix` (`v` by default): prefix of release tags (for example, `v1.2.3`).
+- `require-bump` (`false` by default): fail when the version is not newer; use as a pull-request gate.
 
 | Output           | Meaning                                                                   |
 | ---------------- | ------------------------------------------------------------------------- |
@@ -291,17 +289,15 @@ Reads a plain VERSION file and compares it with the newest semver tag. bumped=tr
 
 Creates the git tag and GitHub Release for a version and keeps the major alias tag (v1) on the newest stable release of that major. Run actions/checkout (any depth) first so the repository is available.
 
-| Input              | Default               | Description                                                                               |
-| ------------------ | --------------------- | ----------------------------------------------------------------------------------------- |
-| `version`          | **required**          | Version to release, e.g. 1.2.3 (must equal the content of the version file at the commit) |
-| `version-file`     | `VERSION`             | Version file: plain text, pubspec.yaml or package.json                                    |
-| `tag-prefix`       | `v`                   | Prefix of release tags (v -> v1.2.3)                                                      |
-| `sha`              | _(empty)_             | Commit to tag (empty = the checked-out commit)                                            |
-| `title`            | _(empty)_             | Release title (empty = the tag)                                                           |
-| `notes`            | _(empty)_             | Text placed above the generated release notes                                             |
-| `update-major-tag` | `true`                | Move the major alias tag (v1) when this is the newest stable release of its major         |
-| `dry-run`          | `false`               | Only print what would be created                                                          |
-| `token`            | `${{ github.token }}` | Token with contents: write                                                                |
+- `version` (**required**): version to release, e.g. `1.2.3`; must match the selected version source at the target commit.
+- `version-file` (`auto`): auto-detect a supported root manifest or provide an explicit version source path.
+- `tag-prefix` (`v`): prefix of release tags (for example, `v1.2.3`).
+- `sha` (empty): commit to tag; defaults to the checked-out commit.
+- `title` (empty): release title; defaults to the tag.
+- `notes` (empty): text placed above the generated release notes.
+- `update-major-tag` (`true`): move the major alias tag when this is the newest stable release of that major.
+- `dry-run` (`false`): only print what would be created.
+- `token` (`${{ github.token }}`): token with `contents: write`.
 
 | Output     | Meaning                            |
 | ---------- | ---------------------------------- |
