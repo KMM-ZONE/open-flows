@@ -34,7 +34,7 @@ jobs:
   announce:
     needs: publish
     if: needs.publish.outputs.published == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - run: echo "Released ${{ needs.publish.outputs.version }}"
 ```

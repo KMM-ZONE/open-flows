@@ -9,7 +9,7 @@ on:
       runner:
         description: "Runner label. Kotlin Multiplatform libraries with Apple targets need macos-latest"
         type: string
-        default: "ubuntu-latest"
+        default: "ubuntu-26.04"
       java_version:
         description: "JDK version"
         type: string

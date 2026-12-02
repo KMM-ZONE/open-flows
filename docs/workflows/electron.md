@@ -81,7 +81,7 @@ Plus the [common inputs](../conventions.md#common-inputs).
 | `dist_tag` | string | *(empty)* | npm dist-tag. Empty = latest, or the pre-release id (1.0.0-beta.1 -> beta, otherwise next) |
 | `provenance` | boolean | `false` | Publish to npm with provenance (public repos only) |
 | `build_installers` | boolean | `false` | Build desktop installers with electron-builder and attach them to the GitHub Release |
-| `installer_os` | string | `["macos-latest","windows-latest","ubuntu-latest"]` | JSON array of runner labels to build installers on |
+| `installer_os` | string | `["macos-latest","windows-latest","ubuntu-26.04"]` | JSON array of runner labels to build installers on |
 | `installer_command` | string | `npx electron-builder --publish never` | Command that produces the installers (must NOT publish by itself) |
 | `dist_directory` | string | `dist` | Directory (relative to working_directory) where electron-builder writes installers |
 | `dry_run` | boolean | `false` | Build everything but do not upload to npm or the GitHub Release |

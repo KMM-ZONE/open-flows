@@ -54,7 +54,7 @@ Plus the [common inputs](../conventions.md#common-inputs).
 | `flutter_version` | string  | _(empty)_       | Flutter SDK version, e.g. 3.38.1 (empty = latest of the channel)                                               |
 | `flutter_channel` | string  | `stable`        | Flutter channel                                                                                                |
 | `dart_only`       | boolean | `false`         | Pure Dart package: use the Dart SDK (dart analyze / dart test) instead of Flutter                              |
-| `runner`          | string  | `ubuntu-latest` | Runner label. Use macos-latest if the package needs Xcode tooling                                              |
+| `runner`          | string  | `ubuntu-26.04`  | Runner label. Use macos-latest if the package needs Xcode tooling                                              |
 | `check_format`    | boolean | `false`         | Fail if `dart format` would change the folders listed in format_paths                                          |
 | `format_paths`    | string  | `lib test`      | Space-separated folders checked by `dart format` (folders that do not exist are skipped)                       |
 | `run_analyze`     | boolean | `true`          | Run static analysis                                                                                            |
@@ -96,7 +96,7 @@ concurrency:
 
 jobs:
   release:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
         with:

@@ -76,7 +76,7 @@ Plus the [common inputs](../conventions.md#common-inputs); this workflow has no 
 
 | Input | Type | Default | Description |
 | --- | --- | --- | --- |
-| `runner` | string | `ubuntu-latest` | Runner label. Kotlin Multiplatform libraries with Apple targets need macos-latest |
+| `runner` | string | `ubuntu-26.04` | Runner label. Kotlin Multiplatform libraries with Apple targets need macos-latest |
 | `java_version` | string | `17` | JDK version |
 | `java_distribution` | string | `temurin` | JDK distribution |
 | `project_path` | string | *(empty)* | Gradle project path used to read the version, e.g. ':library' (empty = root project) |
