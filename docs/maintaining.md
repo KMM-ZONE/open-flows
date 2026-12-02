@@ -25,7 +25,7 @@ scripts/
     ├── _publish.yml                 # everything for a push to main in ONE run: lint, check-version, verify-sync, create-release
     ├── check-version.yml            # internal: runs ./actions/check-version
     ├── create-release.yml           # internal: runs ./actions/create-release
-    ├── manage-tag-release.yml       # reusable: create tag/release or delete both
+    ├── manage-tag.yml               # reusable: create tag or delete release and tag
     ├── lint.yml                     # actionlint, yamllint, markdownlint, action validation, version sync, tests
     └── publish-*.yml                # the 18 publishing workflows
 .yamllint.yml  .markdownlint.jsonc  .editorconfig

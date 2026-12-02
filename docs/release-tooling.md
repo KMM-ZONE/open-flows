@@ -40,29 +40,51 @@ It creates the tag `vX.Y.Z` on the given commit and a GitHub Release with genera
 
 The full inputs and outputs are in the [Actions reference](actions.md).
 
-## Manage tags and releases
+## Reusable workflows
 
-The reusable [`manage-tag-release.yml`](../.github/workflows/manage-tag-release.yml) workflow exposes three separate operations:
+`check-version.yml` and `create-release.yml` can be called from another repository. This example checks a manifest version and creates the tag and GitHub Release when it is newer:
 
-- `create-tag` creates a lightweight tag at the requested commit without creating a release.
-- `create-release` runs the existing version-checked action, creating both the tag and GitHub Release.
-- `delete-tag` deletes an existing GitHub Release and its associated tag.
+```yaml
+jobs:
+  check:
+    uses: KMM-ZONE/open-flows/.github/workflows/check-version.yml@v1
+    with:
+      version_file: pubspec.yaml
 
-Call it with `contents: write` permission. Deletion is destructive; use `dry_run: true` to preview:
+  release:
+    needs: check
+    if: needs.check.outputs.bumped == 'true'
+    permissions:
+      contents: write
+    uses: KMM-ZONE/open-flows/.github/workflows/create-release.yml@v1
+    with:
+      version: ${{ needs.check.outputs.version }}
+      version_file: pubspec.yaml
+```
+
+`create-release.yml` creates the tag and GitHub Release together. If publishing must succeed before a release exists, create the tag with `manage-tag.yml` using a PAT, publish from the tag event, then create the GitHub Release after publishing succeeds.
+
+## Manage tags
+
+The reusable [`manage-tag.yml`](../.github/workflows/manage-tag.yml) workflow exposes tag-only operations: `create-tag` creates a lightweight tag, while `delete-tag` deletes a GitHub Release and its associated tag. It does not create releases; use the existing [`create-release`](actions.md#create-release) action or [`create-release.yml`](../.github/workflows/create-release.yml) workflow when a tag and release should be created together.
+
+Call it with `contents: write` permission and pass a token. Use a PAT when the created tag must trigger another workflow. Deletion is destructive; use `dry_run: true` to preview:
 
 ```yaml
 jobs:
   manage:
     permissions:
       contents: write
-    uses: KMM-ZONE/open-flows/.github/workflows/manage-tag-release.yml@v1
+    uses: KMM-ZONE/open-flows/.github/workflows/manage-tag.yml@v1
     with:
       operation: delete-tag
       tag: v1.2.3
       dry_run: true
+    secrets:
+      token: ${{ secrets.GITHUB_TOKEN }}
 ```
 
-For `create-release`, pass `version` and optionally `version_file`, `tag_prefix`, `sha`, `notes`, and `update_major_tag`. `create-tag` and `delete-tag` use `tag`; `create-tag` also accepts `sha`. Outputs include the acted-on `tag` and operation-specific `url`, `created`, `released`, or `deleted` values. A custom token may be passed as the workflow's `token` secret; otherwise it uses the caller's `GITHUB_TOKEN`.
+`create-tag` accepts `tag`, optional `sha`, and `dry_run`; `delete-tag` accepts `tag` and `dry_run`. The workflow outputs the acted-on `tag` and operation-specific `created` or `deleted` values.
 
 ## Use them in your repository
 

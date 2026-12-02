@@ -1,7 +1,5 @@
-# Internal piece of THIS repository's release pipeline (see _publish.yml): tag, GitHub Release and major alias.
-# It runs the local composite action ./actions/create-release, so it only works inside this repository.
-# To use the same logic in YOUR repository call the action instead:
-#   call the action KMM-ZONE/open-flows/actions/create-release (see the Actions section of the README)
+# Reusable workflow for creating a version tag, GitHub Release, and major alias.
+# Open Flows uses its local action before a new action version is released; callers use the published action.
 name: Create release
 
 on:
@@ -35,6 +33,10 @@ on:
         description: "Only print what would be created"
         type: boolean
         default: false
+    secrets:
+      token:
+        description: "Optional token with contents: write"
+        required: false
     outputs:
       tag:
         description: "Tag that was (or would be) created"
@@ -54,9 +56,9 @@ jobs:
     permissions:
       contents: write  # create the tag + release, move the alias tag
     outputs:
-      tag: ${{ steps.release.outputs.tag }}
-      url: ${{ steps.release.outputs.url }}
-      released: ${{ steps.release.outputs.released }}
+      tag: ${{ steps.release_local.outputs.tag || steps.release_published.outputs.tag }}
+      url: ${{ steps.release_local.outputs.url || steps.release_published.outputs.url }}
+      released: ${{ steps.release_local.outputs.released || steps.release_published.outputs.released }}
     steps:
       - name: Checkout (with all tags)
         uses: actions/checkout@v7
@@ -65,8 +67,9 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Create tag, release and alias
-        id: release
+      - name: Create tag, release and alias using the local action
+        id: release_local
+        if: ${{ github.repository == 'KMM-ZONE/open-flows' }}
         uses: ./actions/create-release
         with:
           version: ${{ inputs.version }}
@@ -76,3 +79,17 @@ jobs:
           notes: ${{ inputs.notes }}
           update-major-tag: ${{ inputs.update_major_tag }}
           dry-run: ${{ inputs.dry_run }}
+
+      - name: Create tag, release and alias using the published action
+        id: release_published
+        if: ${{ github.repository != 'KMM-ZONE/open-flows' }}
+        uses: KMM-ZONE/open-flows/actions/create-release@v1.3.1
+        with:
+          version: ${{ inputs.version }}
+          version-file: ${{ inputs.version_file }}
+          tag-prefix: ${{ inputs.tag_prefix }}
+          sha: ${{ inputs.sha }}
+          notes: ${{ inputs.notes }}
+          update-major-tag: ${{ inputs.update_major_tag }}
+          dry-run: ${{ inputs.dry_run }}
+          token: ${{ secrets.token || github.token }}

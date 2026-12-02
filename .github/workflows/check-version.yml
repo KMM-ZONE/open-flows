@@ -1,7 +1,5 @@
-# Internal piece of THIS repository's release pipeline (see _publish.yml): is the VERSION file ahead of the latest tag?
-# It runs the local composite action ./actions/check-version, so it only works inside this repository.
-# To use the same logic in YOUR repository call the action instead:
-#   call the action KMM-ZONE/open-flows/actions/check-version (see the Actions section of the README)
+# Reusable workflow for checking a version file against the repository's existing semver tags.
+# Open Flows uses its local action before a new action version is released; callers use the published action.
 name: Check version
 
 on:
@@ -47,12 +45,12 @@ jobs:
     permissions:
       contents: read
     outputs:
-      version: ${{ steps.check.outputs.version }}
-      tag: ${{ steps.check.outputs.tag }}
-      latest_version: ${{ steps.check.outputs.latest-version }}
-      bumped: ${{ steps.check.outputs.bumped }}
-      prerelease: ${{ steps.check.outputs.prerelease }}
-      reason: ${{ steps.check.outputs.reason }}
+      version: ${{ steps.local_check.outputs.version || steps.published_check.outputs.version }}
+      tag: ${{ steps.local_check.outputs.tag || steps.published_check.outputs.tag }}
+      latest_version: ${{ steps.local_check.outputs.latest-version || steps.published_check.outputs.latest-version }}
+      bumped: ${{ steps.local_check.outputs.bumped || steps.published_check.outputs.bumped }}
+      prerelease: ${{ steps.local_check.outputs.prerelease || steps.published_check.outputs.prerelease }}
+      reason: ${{ steps.local_check.outputs.reason || steps.published_check.outputs.reason }}
     steps:
       - name: Checkout (with all tags)
         uses: actions/checkout@v7
@@ -60,9 +58,19 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Compare the version file with the latest tag
-        id: check
+      - name: Compare version using the local action
+        id: local_check
+        if: ${{ github.repository == 'KMM-ZONE/open-flows' }}
         uses: ./actions/check-version
+        with:
+          version-file: ${{ inputs.version_file }}
+          tag-prefix: ${{ inputs.tag_prefix }}
+          require-bump: ${{ inputs.require_bump }}
+
+      - name: Compare version using the published action
+        id: published_check
+        if: ${{ github.repository != 'KMM-ZONE/open-flows' }}
+        uses: KMM-ZONE/open-flows/actions/check-version@v1.3.1
         with:
           version-file: ${{ inputs.version_file }}
           tag-prefix: ${{ inputs.tag_prefix }}

@@ -1,0 +1,90 @@
+name: Manage tag
+
+on:
+  workflow_call:
+    inputs:
+      operation:
+        description: "Tag operation to perform: create-tag or delete-tag"
+        type: string
+        required: true
+      tag:
+        description: "Tag name (required for create-tag and delete-tag)"
+        type: string
+        default: ""
+      sha:
+        description: "Commit SHA to tag (empty = the triggering commit)"
+        type: string
+        default: ""
+      dry_run:
+        description: "Only print the operation that would be performed"
+        type: boolean
+        default: false
+    secrets:
+      token:
+        description: "Token with contents: write; use a PAT if the tag must trigger other workflows"
+        required: false
+    outputs:
+      tag:
+        description: "Tag that was (or would be) acted on"
+        value: ${{ jobs.manage.outputs.tag }}
+      created:
+        description: "'true' when create-tag created a tag"
+        value: ${{ jobs.manage.outputs.created }}
+      deleted:
+        description: "'true' when delete-tag deleted a release and tag"
+        value: ${{ jobs.manage.outputs.deleted }}
+
+jobs:
+  manage:
+    name: ${{ inputs.operation }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.create_tag.outputs.tag || steps.delete_tag.outputs.tag }}
+      created: ${{ steps.create_tag.outputs.created }}
+      deleted: ${{ steps.delete_tag.outputs.deleted }}
+    steps:
+      - name: Validate operation
+        shell: bash
+        env:
+          OPERATION: ${{ inputs.operation }}
+        run: |
+          case "$OPERATION" in
+            create-tag|delete-tag) ;;
+            *)
+              echo "::error::Unsupported operation '$OPERATION' (use create-tag or delete-tag)"
+              exit 1
+              ;;
+          esac
+
+      - name: Require token for a real tag operation
+        if: ${{ !inputs.dry_run }}
+        shell: bash
+        env:
+          TOKEN: ${{ secrets.token }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::error::Pass a token with contents: write; use a PAT when the created tag must trigger workflows."
+            exit 1
+          fi
+
+      - name: Create tag
+        id: create_tag
+        if: ${{ inputs.operation == 'create-tag' }}
+        uses: KMM-ZONE/open-flows/actions/create-tag@v1.3.1
+        with:
+          tag: ${{ inputs.tag }}
+          sha: ${{ inputs.sha }}
+          dry-run: ${{ inputs.dry_run }}
+          token: ${{ secrets.token }}
+
+      - name: Delete release and tag
+        id: delete_tag
+        if: ${{ inputs.operation == 'delete-tag' }}
+        uses: KMM-ZONE/open-flows/actions/delete-tag@v1.3.1
+        with:
+          tag: ${{ inputs.tag }}
+          dry-run: ${{ inputs.dry_run }}
+          token: ${{ secrets.token }}
