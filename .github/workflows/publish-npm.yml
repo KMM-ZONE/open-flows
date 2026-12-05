@@ -1,7 +1,12 @@
-# Publish an npm package (npmjs.com or any npm-compatible registry).
-# Auth: NPM_TOKEN secret (granular access token with read+write on the package, or an automation token).
+# Publish an npm package to npmjs.com (default) and, optionally, to GitHub Packages.
+# Auth:
+#   - npmjs.com:       NPM_TOKEN secret (granular access token with read+write on the package, or an automation token).
+#   - GitHub Packages: GH_PACKAGES_TOKEN secret (PAT with write:packages). If it is not passed, the
+#                      workflow falls back to github.token, which only works when the CALLER grants
+#                      `permissions: packages: write`.
 # npm "trusted publishing" (OIDC) validates the CALLING workflow file, so it cannot be used
 # from a centralized reusable workflow – use the token.
+# Defaults keep the old behaviour: publish_to_npmjs=true, publish_to_github=false.
 name: Publish npm Package
 
 on:
@@ -24,11 +29,23 @@ on:
         type: string
         default: "."
       registry_url:
-        description: "Registry URL"
+        description: "Registry URL of the primary registry (npmjs.com by default)"
         type: string
         default: "https://registry.npmjs.org"
+      publish_to_npmjs:
+        description: "Publish to registry_url (npmjs.com by default). Set false for a GitHub-Packages-only run"
+        type: boolean
+        default: true
+      publish_to_github:
+        description: "Also publish to GitHub Packages (package name must be scoped to the owner, e.g. @kmmhanan/pkg)"
+        type: boolean
+        default: false
+      github_registry_url:
+        description: "GitHub Packages registry URL"
+        type: string
+        default: "https://npm.pkg.github.com"
       access:
-        description: "Package access: public | restricted"
+        description: "Package access on npmjs.com: public | restricted"
         type: string
         default: "public"
       dist_tag:
@@ -36,7 +53,7 @@ on:
         type: string
         default: ""
       provenance:
-        description: "Publish with provenance (public repos only; needs id-token: write in the caller)"
+        description: "Publish to npmjs.com with provenance (public repos only; needs id-token: write in the caller)"
         type: boolean
         default: false
       cache:
@@ -52,7 +69,7 @@ on:
         type: boolean
         default: true
       publish_command:
-        description: "Custom publish command (e.g. 'pnpm publish --no-git-checks'). Empty = npm publish"
+        description: "Custom publish command for npmjs.com (e.g. 'pnpm publish --no-git-checks'). Empty = npm publish. Not used for GitHub Packages"
         type: string
         default: ""
       verify_tag:
@@ -64,7 +81,7 @@ on:
         type: string
         default: "v"
       skip_if_published:
-        description: "Exit successfully when this version already exists on the registry"
+        description: "Skip a registry when this version already exists there"
         type: boolean
         default: true
       dry_run:
@@ -77,14 +94,17 @@ on:
         default: "all"
     secrets:
       NPM_TOKEN:
-        description: "npm access token used to publish"
+        description: "npm access token used to publish to npmjs.com"
+        required: false
+      GH_PACKAGES_TOKEN:
+        description: "GitHub PAT (write:packages) used to publish to GitHub Packages. Falls back to github.token"
         required: false
     outputs:
       version:
         description: "Package version read from package.json"
         value: ${{ jobs.publish.outputs.version }}
       published:
-        description: "'true' when this run uploaded the package"
+        description: "'true' when this run uploaded the package to at least one registry"
         value: ${{ jobs.publish.outputs.published }}
 
 jobs:
@@ -108,7 +128,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Node.js
-        uses: KMM-ZONE/open-flows/actions/setup-node-project@v1.3.2
+        uses: KMM-ZONE/open-flows/actions/setup-node-project@v1.3.3
         with:
           node-version: ${{ inputs.node_version }}
           package-manager: ${{ inputs.package_manager }}
@@ -118,29 +138,61 @@ jobs:
 
       - name: Read package metadata
         id: meta
-        uses: KMM-ZONE/open-flows/actions/read-npm-package@v1.3.2
+        uses: KMM-ZONE/open-flows/actions/read-npm-package@v1.3.3
         with:
           directory: ${{ inputs.working_directory }}
           dist-tag: ${{ inputs.dist_tag }}
 
       - name: Verify tag matches package version
-        uses: KMM-ZONE/open-flows/actions/verify-tag@v1.3.2
+        uses: KMM-ZONE/open-flows/actions/verify-tag@v1.3.3
         with:
           version: ${{ steps.meta.outputs.version }}
           tag-prefix: ${{ inputs.tag_prefix }}
           enabled: ${{ inputs.verify_tag }}
 
+      - name: Validate publish targets
+        if: ${{ !inputs.publish_to_npmjs && !inputs.publish_to_github }}
+        run: |
+          echo "::error::Enable at least one publish target (publish_to_npmjs or publish_to_github)"
+          exit 1
+
       - name: Check credentials
-        uses: KMM-ZONE/open-flows/actions/require-secrets@v1.3.2
+        uses: KMM-ZONE/open-flows/actions/require-secrets@v1.3.3
         with:
-          enabled: ${{ !inputs.dry_run }}
+          enabled: ${{ !inputs.dry_run && inputs.publish_to_npmjs }}
           secrets: |
             NPM_TOKEN=${{ secrets.NPM_TOKEN }}
 
+      # Separate npm user config so the GitHub token never mixes with the npmjs setup above.
+      - name: Configure GitHub Packages auth
+        if: ${{ inputs.publish_to_github }}
+        env:
+          GH_REGISTRY_URL: ${{ inputs.github_registry_url }}
+          GH_PKG_TOKEN: ${{ secrets.GH_PACKAGES_TOKEN || github.token }}
+          PACKAGE_NAME: ${{ steps.meta.outputs.name }}
+        run: |
+          if [ -z "$GH_PKG_TOKEN" ]; then
+            echo "::error::No token for GitHub Packages (pass GH_PACKAGES_TOKEN)"
+            exit 1
+          fi
+          if [[ "$PACKAGE_NAME" != @*/* ]]; then
+            echo "::error::GitHub Packages requires a scoped package name (e.g. @owner/pkg), got: $PACKAGE_NAME"
+            exit 1
+          fi
+          echo "::add-mask::$GH_PKG_TOKEN"
+          HOST="${GH_REGISTRY_URL#https://}"; HOST="${HOST#http://}"; HOST="${HOST%/}"
+          NPMRC="$RUNNER_TEMP/github-packages.npmrc"
+          {
+            echo "registry=${GH_REGISTRY_URL}"
+            echo "//${HOST}/:_authToken=${GH_PKG_TOKEN}"
+            echo "${PACKAGE_NAME%%/*}:registry=${GH_REGISTRY_URL}"
+          } > "$NPMRC"
+          chmod 600 "$NPMRC"
+
       - name: Check whether this version is already published
         id: exists
-        if: ${{ inputs.skip_if_published }}
-        uses: KMM-ZONE/open-flows/actions/registry-version-exists@v1.3.2
+        if: ${{ inputs.skip_if_published && inputs.publish_to_npmjs }}
+        uses: KMM-ZONE/open-flows/actions/registry-version-exists@v1.3.3
         with:
           registry: npm
           name: ${{ steps.meta.outputs.name }}
@@ -148,25 +200,67 @@ jobs:
           registry-url: ${{ inputs.registry_url }}
           auth-token: ${{ secrets.NPM_TOKEN }}
 
+      - name: Check whether this version is already published (GitHub Packages)
+        id: exists_github
+        if: ${{ inputs.skip_if_published && inputs.publish_to_github }}
+        working-directory: ${{ inputs.working_directory }}
+        env:
+          NPM_CONFIG_USERCONFIG: ${{ runner.temp }}/github-packages.npmrc
+          GH_REGISTRY_URL: ${{ inputs.github_registry_url }}
+          PACKAGE_NAME: ${{ steps.meta.outputs.name }}
+          PACKAGE_VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          SCOPE="${PACKAGE_NAME%%/*}"
+          if npm view "$PACKAGE_NAME@$PACKAGE_VERSION" version \
+               --registry "$GH_REGISTRY_URL" "--${SCOPE}:registry=${GH_REGISTRY_URL}" >/dev/null 2>&1; then
+            echo "⚠️  $PACKAGE_NAME@$PACKAGE_VERSION is already on GitHub Packages"
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "✅ $PACKAGE_NAME@$PACKAGE_VERSION is not yet on GitHub Packages"
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Decides which registries still need an upload; the steps below key off these outputs.
+      - name: Plan publish targets
+        id: plan
+        env:
+          TO_NPMJS: ${{ inputs.publish_to_npmjs }}
+          NPMJS_EXISTS: ${{ steps.exists.outputs.exists }}
+          TO_GITHUB: ${{ inputs.publish_to_github }}
+          GITHUB_EXISTS: ${{ steps.exists_github.outputs.exists }}
+        run: |
+          NPMJS=false; GITHUB=false
+          if [ "$TO_NPMJS" = "true" ] && [ "$NPMJS_EXISTS" != "true" ]; then NPMJS=true; fi
+          if [ "$TO_GITHUB" = "true" ] && [ "$GITHUB_EXISTS" != "true" ]; then GITHUB=true; fi
+          ANY=false
+          if [ "$NPMJS" = "true" ] || [ "$GITHUB" = "true" ]; then ANY=true; fi
+          {
+            echo "npmjs=$NPMJS"
+            echo "github=$GITHUB"
+            echo "any=$ANY"
+          } >> "$GITHUB_OUTPUT"
+          echo "npmjs.com: $NPMJS | GitHub Packages: $GITHUB"
+
       - name: Install dependencies
-        if: ${{ steps.exists.outputs.exists != 'true' }}
-        uses: KMM-ZONE/open-flows/actions/install-node-deps@v1.3.2
+        if: ${{ steps.plan.outputs.any == 'true' }}
+        uses: KMM-ZONE/open-flows/actions/install-node-deps@v1.3.3
         with:
           package-manager: ${{ inputs.package_manager }}
           directory: ${{ inputs.install_directory }}
 
       - name: Test
-        if: ${{ inputs.run_tests && steps.exists.outputs.exists != 'true' }}
+        if: ${{ inputs.run_tests && steps.plan.outputs.any == 'true' }}
         working-directory: ${{ inputs.working_directory }}
         run: npm run --if-present test
 
       - name: Build
-        if: ${{ inputs.run_build && steps.exists.outputs.exists != 'true' }}
+        if: ${{ inputs.run_build && steps.plan.outputs.any == 'true' }}
         working-directory: ${{ inputs.working_directory }}
         run: npm run --if-present build
 
+      # ---------- npmjs.com (registry_url) ----------
       - name: Publish (dry run)
-        if: ${{ inputs.dry_run && steps.exists.outputs.exists != 'true' }}
+        if: ${{ inputs.dry_run && steps.plan.outputs.npmjs == 'true' }}
         working-directory: ${{ inputs.working_directory }}
         env:
           ACCESS: ${{ inputs.access }}
@@ -175,7 +269,7 @@ jobs:
 
       - name: Publish
         id: publish
-        if: ${{ !inputs.dry_run && steps.exists.outputs.exists != 'true' }}
+        if: ${{ !inputs.dry_run && steps.plan.outputs.npmjs == 'true' }}
         working-directory: ${{ inputs.working_directory }}
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
@@ -192,16 +286,48 @@ jobs:
             npm publish "${ARGS[@]}"
           fi
 
+      # ---------- GitHub Packages (publish_to_github) ----------
+      - name: Publish to GitHub Packages (dry run)
+        if: ${{ inputs.dry_run && steps.plan.outputs.github == 'true' }}
+        working-directory: ${{ inputs.working_directory }}
+        env:
+          NPM_CONFIG_USERCONFIG: ${{ runner.temp }}/github-packages.npmrc
+          GH_REGISTRY_URL: ${{ inputs.github_registry_url }}
+          DIST_TAG: ${{ steps.meta.outputs.dist-tag }}
+          PACKAGE_NAME: ${{ steps.meta.outputs.name }}
+        run: |
+          SCOPE="${PACKAGE_NAME%%/*}"
+          npm publish --dry-run --registry "$GH_REGISTRY_URL" "--${SCOPE}:registry=${GH_REGISTRY_URL}" --tag "$DIST_TAG"
+
+      - name: Publish to GitHub Packages
+        id: publish_github
+        if: ${{ !inputs.dry_run && steps.plan.outputs.github == 'true' }}
+        working-directory: ${{ inputs.working_directory }}
+        env:
+          NPM_CONFIG_USERCONFIG: ${{ runner.temp }}/github-packages.npmrc
+          GH_REGISTRY_URL: ${{ inputs.github_registry_url }}
+          DIST_TAG: ${{ steps.meta.outputs.dist-tag }}
+          PACKAGE_NAME: ${{ steps.meta.outputs.name }}
+        run: |
+          SCOPE="${PACKAGE_NAME%%/*}"
+          npm publish --registry "$GH_REGISTRY_URL" "--${SCOPE}:registry=${GH_REGISTRY_URL}" --tag "$DIST_TAG"
+
+      - name: Remove GitHub Packages npm config
+        if: ${{ always() && inputs.publish_to_github }}
+        run: rm -f "$RUNNER_TEMP/github-packages.npmrc"
+
       - name: Set result
         id: result
         if: ${{ always() }}
-        uses: KMM-ZONE/open-flows/actions/set-published@v1.3.2
+        uses: KMM-ZONE/open-flows/actions/set-published@v1.3.3
         with:
-          outcomes: ${{ steps.publish.outcome }}
+          outcomes: |
+            ${{ steps.publish.outcome }}
+            ${{ steps.publish_github.outcome }}
 
       - name: New version notice
         if: ${{ always() }}
         continue-on-error: true
-        uses: KMM-ZONE/open-flows/actions/new-version-notice@v1.3.2
+        uses: KMM-ZONE/open-flows/actions/new-version-notice@v1.3.3
         with:
           level: ${{ inputs.inform_new_version }}

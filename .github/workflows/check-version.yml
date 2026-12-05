@@ -70,7 +70,7 @@ jobs:
       - name: Compare version using the published action
         id: published_check
         if: ${{ github.repository != 'KMM-ZONE/open-flows' }}
-        uses: KMM-ZONE/open-flows/actions/check-version@v1.3.2
+        uses: KMM-ZONE/open-flows/actions/check-version@v1.3.3
         with:
           version-file: ${{ inputs.version_file }}
           tag-prefix: ${{ inputs.tag_prefix }}
