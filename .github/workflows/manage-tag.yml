@@ -73,7 +73,7 @@ jobs:
       - name: Create tag
         id: create_tag
         if: ${{ inputs.operation == 'create-tag' }}
-        uses: KMM-ZONE/open-flows/actions/create-tag@v1.3.3
+        uses: KMM-ZONE/open-flows/actions/create-tag@v1.3.4
         with:
           tag: ${{ inputs.tag }}
           sha: ${{ inputs.sha }}
@@ -83,7 +83,7 @@ jobs:
       - name: Delete release and tag
         id: delete_tag
         if: ${{ inputs.operation == 'delete-tag' }}
-        uses: KMM-ZONE/open-flows/actions/delete-tag@v1.3.3
+        uses: KMM-ZONE/open-flows/actions/delete-tag@v1.3.4
         with:
           tag: ${{ inputs.tag }}
           dry-run: ${{ inputs.dry_run }}

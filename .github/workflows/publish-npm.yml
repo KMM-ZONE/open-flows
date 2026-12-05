@@ -1,7 +1,7 @@
 # Publish an npm package to npmjs.com (default) and, optionally, to GitHub Packages.
 # Auth:
 #   - npmjs.com:       NPM_TOKEN secret (granular access token with read+write on the package, or an automation token).
-#   - GitHub Packages: GH_PACKAGES_TOKEN secret (PAT with write:packages). If it is not passed, the
+#   - GitHub Packages: PAT_TOKEN_PACKAGE secret (PAT with write:packages). If it is not passed, the
 #                      workflow falls back to github.token, which only works when the CALLER grants
 #                      `permissions: packages: write`.
 # npm "trusted publishing" (OIDC) validates the CALLING workflow file, so it cannot be used
@@ -96,7 +96,7 @@ on:
       NPM_TOKEN:
         description: "npm access token used to publish to npmjs.com"
         required: false
-      GH_PACKAGES_TOKEN:
+      PAT_TOKEN_PACKAGE:
         description: "GitHub PAT (write:packages) used to publish to GitHub Packages. Falls back to github.token"
         required: false
     outputs:
@@ -128,7 +128,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Node.js
-        uses: KMM-ZONE/open-flows/actions/setup-node-project@v1.3.3
+        uses: KMM-ZONE/open-flows/actions/setup-node-project@v1.3.4
         with:
           node-version: ${{ inputs.node_version }}
           package-manager: ${{ inputs.package_manager }}
@@ -138,13 +138,13 @@ jobs:
 
       - name: Read package metadata
         id: meta
-        uses: KMM-ZONE/open-flows/actions/read-npm-package@v1.3.3
+        uses: KMM-ZONE/open-flows/actions/read-npm-package@v1.3.4
         with:
           directory: ${{ inputs.working_directory }}
           dist-tag: ${{ inputs.dist_tag }}
 
       - name: Verify tag matches package version
-        uses: KMM-ZONE/open-flows/actions/verify-tag@v1.3.3
+        uses: KMM-ZONE/open-flows/actions/verify-tag@v1.3.4
         with:
           version: ${{ steps.meta.outputs.version }}
           tag-prefix: ${{ inputs.tag_prefix }}
@@ -157,7 +157,7 @@ jobs:
           exit 1
 
       - name: Check credentials
-        uses: KMM-ZONE/open-flows/actions/require-secrets@v1.3.3
+        uses: KMM-ZONE/open-flows/actions/require-secrets@v1.3.4
         with:
           enabled: ${{ !inputs.dry_run && inputs.publish_to_npmjs }}
           secrets: |
@@ -168,11 +168,11 @@ jobs:
         if: ${{ inputs.publish_to_github }}
         env:
           GH_REGISTRY_URL: ${{ inputs.github_registry_url }}
-          GH_PKG_TOKEN: ${{ secrets.GH_PACKAGES_TOKEN || github.token }}
+          GH_PKG_TOKEN: ${{ secrets.PAT_TOKEN_PACKAGE || github.token }}
           PACKAGE_NAME: ${{ steps.meta.outputs.name }}
         run: |
           if [ -z "$GH_PKG_TOKEN" ]; then
-            echo "::error::No token for GitHub Packages (pass GH_PACKAGES_TOKEN)"
+            echo "::error::No token for GitHub Packages (pass PAT_TOKEN_PACKAGE)"
             exit 1
           fi
           if [[ "$PACKAGE_NAME" != @*/* ]]; then
@@ -192,7 +192,7 @@ jobs:
       - name: Check whether this version is already published
         id: exists
         if: ${{ inputs.skip_if_published && inputs.publish_to_npmjs }}
-        uses: KMM-ZONE/open-flows/actions/registry-version-exists@v1.3.3
+        uses: KMM-ZONE/open-flows/actions/registry-version-exists@v1.3.4
         with:
           registry: npm
           name: ${{ steps.meta.outputs.name }}
@@ -243,7 +243,7 @@ jobs:
 
       - name: Install dependencies
         if: ${{ steps.plan.outputs.any == 'true' }}
-        uses: KMM-ZONE/open-flows/actions/install-node-deps@v1.3.3
+        uses: KMM-ZONE/open-flows/actions/install-node-deps@v1.3.4
         with:
           package-manager: ${{ inputs.package_manager }}
           directory: ${{ inputs.install_directory }}
@@ -319,7 +319,7 @@ jobs:
       - name: Set result
         id: result
         if: ${{ always() }}
-        uses: KMM-ZONE/open-flows/actions/set-published@v1.3.3
+        uses: KMM-ZONE/open-flows/actions/set-published@v1.3.4
         with:
           outcomes: |
             ${{ steps.publish.outcome }}
@@ -328,6 +328,6 @@ jobs:
       - name: New version notice
         if: ${{ always() }}
         continue-on-error: true
-        uses: KMM-ZONE/open-flows/actions/new-version-notice@v1.3.3
+        uses: KMM-ZONE/open-flows/actions/new-version-notice@v1.3.4
         with:
           level: ${{ inputs.inform_new_version }}

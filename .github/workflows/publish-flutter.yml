@@ -124,7 +124,7 @@ jobs:
           echo "📦 $NAME $VERSION"
 
       - name: Verify tag matches pubspec version
-        uses: KMM-ZONE/open-flows/actions/verify-tag@v1.3.3
+        uses: KMM-ZONE/open-flows/actions/verify-tag@v1.3.4
         with:
           version: ${{ steps.meta.outputs.version }}
           tag-prefix: ${{ inputs.tag_prefix }}
@@ -133,7 +133,7 @@ jobs:
       - name: Check whether this version is already on pub.dev
         id: exists
         if: ${{ inputs.skip_if_published }}
-        uses: KMM-ZONE/open-flows/actions/registry-version-exists@v1.3.3
+        uses: KMM-ZONE/open-flows/actions/registry-version-exists@v1.3.4
         with:
           registry: pub
           name: ${{ steps.meta.outputs.name }}
@@ -204,13 +204,13 @@ jobs:
       - name: Set result
         id: result
         if: ${{ always() }}
-        uses: KMM-ZONE/open-flows/actions/set-published@v1.3.3
+        uses: KMM-ZONE/open-flows/actions/set-published@v1.3.4
         with:
           outcomes: ${{ steps.publish.outcome }}
 
       - name: New version notice
         if: ${{ always() }}
         continue-on-error: true
-        uses: KMM-ZONE/open-flows/actions/new-version-notice@v1.3.3
+        uses: KMM-ZONE/open-flows/actions/new-version-notice@v1.3.4
         with:
           level: ${{ inputs.inform_new_version }}

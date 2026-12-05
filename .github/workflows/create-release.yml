@@ -83,7 +83,7 @@ jobs:
       - name: Create tag, release and alias using the published action
         id: release_published
         if: ${{ github.repository != 'KMM-ZONE/open-flows' }}
-        uses: KMM-ZONE/open-flows/actions/create-release@v1.3.3
+        uses: KMM-ZONE/open-flows/actions/create-release@v1.3.4
         with:
           version: ${{ inputs.version }}
           version-file: ${{ inputs.version_file }}

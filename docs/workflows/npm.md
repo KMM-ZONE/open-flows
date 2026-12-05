@@ -2,14 +2,14 @@
 
 [← README](../../README.md) · [Documentation index](../README.md)
 
-**Workflow:** `publish-npm.yml` · **Publishes to:** npmjs.com (default), and optionally GitHub Packages as well · **Auth:** `NPM_TOKEN` (+ `GH_PACKAGES_TOKEN` for GitHub Packages)
+**Workflow:** `publish-npm.yml` · **Publishes to:** npmjs.com (default), and optionally GitHub Packages as well · **Auth:** `NPM_TOKEN` (+ `PAT_TOKEN_PACKAGE` for GitHub Packages)
 
 ## Secrets
 
 | Secret              | Required                                                    | Notes                                                                                                                                       |
 | ------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | `NPM_TOKEN`         | yes, unless `publish_to_npmjs: false` (never for `dry_run`) | See the [secrets reference](../conventions.md#secrets-reference)                                                                            |
-| `GH_PACKAGES_TOKEN` | only with `publish_to_github: true`                         | Personal access token (classic) with `write:packages`. If it is not passed, the workflow falls back to `github.token` (see the notes below) |
+| `PAT_TOKEN_PACKAGE` | only with `publish_to_github: true`                         | Personal access token (classic) with `write:packages`. If it is not passed, the workflow falls back to `github.token` (see the notes below) |
 
 ## Caller workflow
 
@@ -46,7 +46,7 @@ jobs:
       publish_to_github: true
     secrets:
       NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-      GH_PACKAGES_TOKEN: ${{ secrets.GH_PACKAGES_TOKEN }}
+      PAT_TOKEN_PACKAGE: ${{ secrets.PAT_TOKEN_PACKAGE }}
 ```
 
 ### Publish to GitHub Packages **only**
@@ -56,7 +56,7 @@ with:
   publish_to_npmjs: false
   publish_to_github: true
 secrets:
-  GH_PACKAGES_TOKEN: ${{ secrets.GH_PACKAGES_TOKEN }}
+  PAT_TOKEN_PACKAGE: ${{ secrets.PAT_TOKEN_PACKAGE }}
 ```
 
 ## Inputs
@@ -93,8 +93,8 @@ Plus the [common inputs](../conventions.md#common-inputs).
 
 - With `publish_to_github: true` the package is uploaded to npmjs.com first, then to GitHub Packages. Each registry gets its own "already published" check, so a re-run only uploads where the version is still missing (`skip_if_published`).
 - GitHub Packages only supports **scoped** package names (`@owner/name`, where `owner` is the user or organisation that owns the package). The workflow fails early with a clear message otherwise.
-- GitHub Packages only accepts a **personal access token (classic)**. Create one with the `write:packages` scope (see the [secrets reference](../conventions.md#secrets-reference)) and store it as `GH_PACKAGES_TOKEN`.
-- Without `GH_PACKAGES_TOKEN` the workflow uses `github.token`. That only works when the package belongs to the calling repository **and** the calling job has `packages: write`:
+- GitHub Packages only accepts a **personal access token (classic)**. Create one with the `write:packages` scope (see the [secrets reference](../conventions.md#secrets-reference)) and store it as `PAT_TOKEN_PACKAGE`.
+- Without `PAT_TOKEN_PACKAGE` the workflow uses `github.token`. That only works when the package belongs to the calling repository **and** the calling job has `packages: write`:
 
   ```yaml
   permissions:
